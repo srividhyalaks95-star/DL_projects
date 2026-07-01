@@ -49,7 +49,7 @@ def test_logging(logger: tb.SummaryWriter):
             metrics["val_acc"].append(dummy_validation_accuracy.mean().item())
 
         # TODO: log average val_accuracy
-        metrics["val_acc"].append(dummy_validation_accuracy.mean().item())
+        avg_val_acc = torch.tensor(metrics["val_acc"]).mean()
         logger.add_scalar('val_accuracy', avg_val_acc, global_step - 1)
 
 

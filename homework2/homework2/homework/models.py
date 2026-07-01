@@ -61,7 +61,9 @@ class MLPClassifier(nn.Module):
         self,
         h: int = 64,
         w: int = 64,
-        num_classes: int = 6,
+        hidden_dim: int = 128,
+        num_layers: int = 2,
+        num_classes: int = 6
     ):
         """
         An MLP with a single hidden layer
@@ -73,7 +75,23 @@ class MLPClassifier(nn.Module):
         """
         super().__init__()
 
-        raise NotImplementedError("MLPClassifier.__init__() is not implemented")
+        input_dim = 3 * h * w  # 3 * 64 * 64 = 12288
+
+        layers = []
+
+        # First hidden layer: input_dim -> hidden_dim
+        layers.append(nn.Linear(input_dim, hidden_dim))
+        layers.append(nn.ReLU())
+
+        # Additional hidden layers: hidden_dim -> hidden_dim
+        for _ in range(num_layers - 1):
+            layers.append(nn.Linear(hidden_dim, hidden_dim))
+            layers.append(nn.ReLU())
+
+        # Output layer: hidden_dim -> num_classes
+        layers.append(nn.Linear(hidden_dim, num_classes))
+
+        self.network = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -83,7 +101,9 @@ class MLPClassifier(nn.Module):
         Returns:
             tensor (b, num_classes) logits
         """
-        raise NotImplementedError("MLPClassifier.forward() is not implemented")
+        # Flatten: (b, 3, h, w) -> (b, 3*h*w)
+        x = x.reshape(x.shape[0], -1)
+        return self.network(x)
 
 
 class MLPClassifierDeep(nn.Module):
@@ -92,6 +112,8 @@ class MLPClassifierDeep(nn.Module):
         h: int = 64,
         w: int = 64,
         num_classes: int = 6,
+        hidden_dim: int = 128,
+        num_layers: int = 4,
     ):
         """
         An MLP with multiple hidden layers
@@ -106,8 +128,25 @@ class MLPClassifierDeep(nn.Module):
             num_layers: int, number of hidden layers
         """
         super().__init__()
+        input_dim = 3 * h * w  # 12288
 
-        raise NotImplementedError("MLPClassifierDeep.__init__() is not implemented")
+        layers = []
+
+        # First hidden layer: input_dim -> hidden_dim
+        layers.append(nn.Linear(input_dim, hidden_dim))
+        layers.append(nn.ReLU())
+
+        # Additional hidden layers: hidden_dim -> hidden_dim
+        for _ in range(num_layers - 1):
+            layers.append(nn.Linear(hidden_dim, hidden_dim))
+            layers.append(nn.ReLU())
+
+        # Output layer: hidden_dim -> num_classes
+        layers.append(nn.Linear(hidden_dim, num_classes))
+
+        self.network = nn.Sequential(*layers)
+
+
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -117,7 +156,9 @@ class MLPClassifierDeep(nn.Module):
         Returns:
             tensor (b, num_classes) logits
         """
-        raise NotImplementedError("MLPClassifierDeep.forward() is not implemented")
+        # Flatten: (b, 3, h, w) -> (b, 3*h*w)
+        x = x.reshape(x.shape[0], -1)
+        return self.network(x)
 
 
 class MLPClassifierDeepResidual(nn.Module):
@@ -126,6 +167,8 @@ class MLPClassifierDeepResidual(nn.Module):
         h: int = 64,
         w: int = 64,
         num_classes: int = 6,
+        hidden_dim: int = 128,
+        num_layers: int = 4,
     ):
         """
         Args:
@@ -139,7 +182,23 @@ class MLPClassifierDeepResidual(nn.Module):
         """
         super().__init__()
 
-        raise NotImplementedError("MLPClassifierDeepResidual.__init__() is not implemented")
+        input_dim = 3 * h * w  # 12288
+
+        # Project from image dimensions to hidden_dim
+        self.input_proj = nn.Linear(input_dim, hidden_dim)
+
+        # Residual blocks
+        self.residual_blocks = nn.ModuleList()
+        for _ in range(num_layers):
+            block = nn.Sequential(
+                nn.Linear(hidden_dim, hidden_dim),
+                nn.ReLU(),
+                nn.Linear(hidden_dim, hidden_dim),
+            )
+            self.residual_blocks.append(block)
+
+        # Output projection
+        self.output_proj = nn.Linear(hidden_dim, num_classes)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -149,7 +208,19 @@ class MLPClassifierDeepResidual(nn.Module):
         Returns:
             tensor (b, num_classes) logits
         """
-        raise NotImplementedError("MLPClassifierDeepResidual.forward() is not implemented")
+        # Flatten: (b, 3, h, w) -> (b, 12288)
+        x = x.reshape(x.shape[0], -1)
+
+        # Project to hidden dimension
+        x = self.input_proj(x)
+
+        # Apply residual blocks with skip connections
+        for block in self.residual_blocks:
+            x = x + block(x)  # x = x + f(x)
+
+        # Output projection
+        x = self.output_proj(x)
+        return x
 
 
 model_factory = {
