@@ -25,9 +25,45 @@ class Classifier(nn.Module):
 
         self.register_buffer("input_mean", torch.as_tensor(INPUT_MEAN))
         self.register_buffer("input_std", torch.as_tensor(INPUT_STD))
+        
+        # Feature extractor
+        self.features = nn.Sequential(
 
-        # TODO: implement
-        pass
+            # Block 1
+            nn.Conv2d(in_channels, 32, kernel_size=3, padding=1),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),
+
+            # Block 2
+            nn.Conv2d(32, 64, kernel_size=3, padding=1),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),
+
+            # Block 3
+            nn.Conv2d(64, 128, kernel_size=3, padding=1),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),
+
+            # Block 4
+            nn.Conv2d(128, 256, kernel_size=3, padding=1),
+            nn.BatchNorm2d(256),
+            nn.ReLU(inplace=True),
+
+            # Output: (B,256,1,1)
+            nn.AdaptiveAvgPool2d((1, 1))
+        )  
+
+        # Classification Head
+        self.classifier = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(256, 128),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.3),
+            nn.Linear(128, num_classes)
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -40,8 +76,11 @@ class Classifier(nn.Module):
         # optional: normalizes the input
         z = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
 
-        # TODO: replace with actual forward pass
-        logits = torch.randn(x.size(0), 6)
+        # Extract image features
+        features = self.features(z)
+
+        # Convert features into class logits
+        logits = self.classifier(features)
 
         return logits
 
@@ -78,8 +117,115 @@ class Detector(torch.nn.Module):
         self.register_buffer("input_mean", torch.as_tensor(INPUT_MEAN))
         self.register_buffer("input_std", torch.as_tensor(INPUT_STD))
 
-        # TODO: implement
-        pass
+        # ----------------------------
+        # Encoder
+        # ----------------------------
+
+        # Input:
+        # (B,3,H,W)
+        #
+        # Output:
+        # (B,16,H/2,W/2)
+
+        self.down1 = nn.Sequential(
+            nn.Conv2d(
+                in_channels,
+                16,
+                kernel_size=3,
+                stride=2,
+                padding=1
+            ),
+            nn.BatchNorm2d(16),
+            nn.ReLU(inplace=True)
+        )
+
+
+        # (B,16,H/2,W/2)
+        #
+        # Output:
+        # (B,32,H/4,W/4)
+
+        self.down2 = nn.Sequential(
+            nn.Conv2d(
+                16,
+                32,
+                kernel_size=3,
+                stride=2,
+                padding=1
+            ),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True)
+        )
+
+
+        # ----------------------------
+        # Decoder
+        # ----------------------------
+
+
+        # (B,32,H/4,W/4)
+        #
+        # Output:
+        # (B,16,H/2,W/2)
+
+        self.up1 = nn.Sequential(
+            nn.ConvTranspose2d(
+                32,
+                16,
+                kernel_size=4,
+                stride=2,
+                padding=1
+            ),
+            nn.BatchNorm2d(16),
+            nn.ReLU(inplace=True)
+        )
+
+
+        # (B,16,H/2,W/2)
+        #
+        # Output:
+        # (B,16,H,W)
+
+        self.up2 = nn.Sequential(
+            nn.ConvTranspose2d(
+                16,
+                16,
+                kernel_size=4,
+                stride=2,
+                padding=1
+            ),
+            nn.BatchNorm2d(16),
+            nn.ReLU(inplace=True)
+        )
+
+
+        # ----------------------------
+        # Output heads
+        # ----------------------------
+
+        # segmentation logits
+        # (B,16,H,W)
+        # ->
+        # (B,3,H,W)
+
+        self.logits = nn.Conv2d(
+            16,
+            num_classes,
+            kernel_size=1
+        )
+
+
+        # depth
+        # (B,16,H,W)
+        # ->
+        # (B,1,H,W)
+
+        self.depth = nn.Conv2d(
+            16,
+            1,
+            kernel_size=1
+        )
+        
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """
@@ -97,9 +243,30 @@ class Detector(torch.nn.Module):
         # optional: normalizes the input
         z = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
 
-        # TODO: replace with actual forward pass
-        logits = torch.randn(x.size(0), 3, x.size(2), x.size(3))
-        raw_depth = torch.rand(x.size(0), x.size(2), x.size(3))
+        # Encoder
+        x = self.down1(x)
+        x = self.down2(x)
+
+
+        # Decoder
+        x = self.up1(x)
+        x = self.up2(x)
+
+
+        # Heads
+        logits = self.logits(x)
+
+        depth = self.depth(x)
+
+
+        # Required output:
+        # logits -> (B,3,H,W)
+        # depth  -> (B,H,W)
+
+        depth = depth.squeeze(1)
+
+
+        return logits, depth
 
         return logits, raw_depth
 
