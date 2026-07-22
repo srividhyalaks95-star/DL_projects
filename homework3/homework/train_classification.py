@@ -1,0 +1,105 @@
+import torch
+import torch.nn as nn
+
+from classification_dataset import load_data
+from models import Classifier
+from utils import save_model
+
+
+def train(
+    train_path="data/classification/train",
+    val_path="data/classification/val",
+    epochs=20,
+    batch_size=128,
+    lr=1e-3,
+):
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    train_loader = load_data(
+        train_path,
+        transform_pipeline="aug",
+        shuffle=True,
+        batch_size=batch_size,
+    )
+
+    val_loader = load_data(
+        val_path,
+        transform_pipeline="default",
+        shuffle=False,
+        batch_size=batch_size,
+    )
+
+    model = Classifier().to(device)
+
+    criterion = nn.CrossEntropyLoss()
+
+    optimizer = torch.optim.Adam(
+        model.parameters(),
+        lr=lr,
+    )
+
+    for epoch in range(epochs):
+
+        ########################
+        # Training
+        ########################
+
+        model.train()
+
+        train_loss = 0
+
+        for images, labels in train_loader:
+
+            images = images.to(device)
+            labels = labels.to(device)
+
+            logits = model(images)
+
+            loss = criterion(logits, labels)
+
+            optimizer.zero_grad()
+
+            loss.backward()
+
+            optimizer.step()
+
+            train_loss += loss.item()
+
+        ########################
+        # Validation
+        ########################
+
+        model.eval()
+
+        correct = 0
+        total = 0
+
+        with torch.no_grad():
+
+            for images, labels in val_loader:
+
+                images = images.to(device)
+                labels = labels.to(device)
+
+                logits = model(images)
+
+                pred = logits.argmax(dim=1)
+
+                correct += (pred == labels).sum().item()
+
+                total += labels.size(0)
+
+        acc = 100 * correct / total
+
+        print(
+            f"Epoch {epoch+1:02d} | "
+            f"Loss {train_loss/len(train_loader):.4f} | "
+            f"Val Acc {acc:.2f}%"
+        )
+
+    save_model(model)
+
+
+if __name__ == "__main__":
+    train()
