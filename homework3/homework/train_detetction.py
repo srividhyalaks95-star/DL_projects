@@ -8,8 +8,8 @@ from utils import save_model
 
 
 def train(
-    train_path="road_data/train",
-    val_path="road_data/val",
+    train_path="drive_data/train",
+    val_path="drive_data/val",
     epochs=50,
     batch_size=32,
     lr=1e-3,
