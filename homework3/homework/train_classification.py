@@ -40,7 +40,7 @@ def train(
         lr=lr,
     )
 
-    for epoch in range(epochs):
+    for epoch in range(num_epoch):
 
         ########################
         # Training
