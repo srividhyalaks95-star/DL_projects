@@ -10,7 +10,7 @@ from homework.models import save_model
 def train(
     train_path="drive_data/train",
     val_path="drive_data/val",
-    epochs=50,
+    epochs=20,
     batch_size=32,
     lr=1e-3,
 ):
