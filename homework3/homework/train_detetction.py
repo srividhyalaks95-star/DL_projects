@@ -147,7 +147,7 @@ def train(
 
 
         print(
-            f"Epoch {epoch+1}/{epochs} "
+            f"Epoch {epoch+1}/{num_epoch} "
             f"Loss: {train_loss:.4f}"
         )
 
