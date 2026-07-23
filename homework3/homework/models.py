@@ -75,9 +75,7 @@ class Classifier(nn.Module):
         """
         # optional: normalizes the input
         z = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
-        x = self.down1(z)
-        x = self.down2(x)
-        
+
         # Extract image features
         features = self.features(z)
 
