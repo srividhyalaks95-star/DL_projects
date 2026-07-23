@@ -8,10 +8,11 @@ from homework.models import save_model
 
 
 def train(
+    model_name="detector",
     train_path="drive_data/train",
     val_path="drive_data/val",
-    epochs=20,
-    batch_size=32,
+    num_epoch=10,
+    batch_size=128,
     lr=1e-3,
 ):
 
@@ -79,7 +80,7 @@ def train(
     # Training
     # -------------------------
 
-    for epoch in range(epochs):
+    for epoch in range(num_epoch):
 
         model.train()
 

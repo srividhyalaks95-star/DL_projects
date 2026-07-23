@@ -10,7 +10,7 @@ def train(
     model_name="classifier",
     train_path="classification_data/train",
     val_path="classification_data/val",
-    num_epoch=20,
+    num_epoch=10,
     batch_size=128,
     lr=1e-3,
 ):
