@@ -1,15 +1,16 @@
 import torch
 import torch.nn as nn
 
-from datasets.classification_dataset import load_data
-from models import Classifier
-from utils import save_model
+from homework.datasets.classification_dataset import load_data
+from homework.models import Classifier
+from homework.models import save_model
 
 
 def train(
+    model_name="classifier",
     train_path="classification_data/train",
     val_path="classification_data/val",
-    epochs=20,
+    num_epoch=20,
     batch_size=128,
     lr=1e-3,
 ):

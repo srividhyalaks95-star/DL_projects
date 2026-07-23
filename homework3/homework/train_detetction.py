@@ -1,9 +1,9 @@
 import torch
 import torch.nn as nn
 
-from road_dataset import load_data
-from models import Detector
-from utils import save_model
+from homework.datasets.road_dataset import load_data
+from homework.models import Detector
+from homework.models import save_model
 
 
 
