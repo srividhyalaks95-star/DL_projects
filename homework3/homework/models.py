@@ -75,7 +75,9 @@ class Classifier(nn.Module):
         """
         # optional: normalizes the input
         z = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
-
+        x = self.down1(z)
+        x = self.down2(x)
+        
         # Extract image features
         features = self.features(z)
 
@@ -125,29 +127,11 @@ class Detector(torch.nn.Module):
         # (B,3,H,W)
         #
         # Output:
-        # (B,16,H/2,W/2)
+        # (B,32,H/2,W/2)
 
         self.down1 = nn.Sequential(
             nn.Conv2d(
                 in_channels,
-                16,
-                kernel_size=3,
-                stride=2,
-                padding=1
-            ),
-            nn.BatchNorm2d(16),
-            nn.ReLU(inplace=True)
-        )
-
-
-        # (B,16,H/2,W/2)
-        #
-        # Output:
-        # (B,32,H/4,W/4)
-
-        self.down2 = nn.Sequential(
-            nn.Conv2d(
-                16,
                 32,
                 kernel_size=3,
                 stride=2,
@@ -158,70 +142,85 @@ class Detector(torch.nn.Module):
         )
 
 
+        # (B,32,H/2,W/2)
+        #
+        # Output:
+        # (B,64,H/4,W/4)
+
+        self.down2 = nn.Sequential(
+            nn.Conv2d(
+                32,
+                64,
+                kernel_size=3,
+                stride=2,
+                padding=1
+            ),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True)
+        )
+
+        self.down3 = nn.Sequential(
+            nn.Conv2d(
+                64,
+                128,
+                kernel_size=3,
+                stride=2,
+                padding=1
+            ),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True)
+        )
+
         # ----------------------------
         # Decoder
         # ----------------------------
-
-
-        # (B,32,H/4,W/4)
-        #
-        # Output:
-        # (B,16,H/2,W/2)
-
         self.up1 = nn.Sequential(
             nn.ConvTranspose2d(
-                32,
-                16,
+                128,
+                64,
                 kernel_size=4,
                 stride=2,
-                padding=1
+                padding=1,
             ),
-            nn.BatchNorm2d(16),
-            nn.ReLU(inplace=True)
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
         )
-
-
-        # (B,16,H/2,W/2)
-        #
-        # Output:
-        # (B,16,H,W)
 
         self.up2 = nn.Sequential(
             nn.ConvTranspose2d(
-                16,
-                16,
+                64,
+                32,
                 kernel_size=4,
                 stride=2,
-                padding=1
+                padding=1,
             ),
-            nn.BatchNorm2d(16),
-            nn.ReLU(inplace=True)
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
         )
 
+        self.up3 = nn.Sequential(
+            nn.ConvTranspose2d(
+                32,
+                32,
+                kernel_size=4,
+                stride=2,
+                padding=1,
+            ),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+        )
 
         # ----------------------------
         # Output heads
         # ----------------------------
-
-        # segmentation logits
-        # (B,16,H,W)
-        # ->
-        # (B,3,H,W)
-
         self.logits = nn.Conv2d(
-            16,
+            32,
             num_classes,
             kernel_size=1
         )
 
-
-        # depth
-        # (B,16,H,W)
-        # ->
-        # (B,1,H,W)
-
         self.depth = nn.Conv2d(
-            16,
+            32,
             1,
             kernel_size=1
         )
@@ -241,34 +240,32 @@ class Detector(torch.nn.Module):
                 - depth (b, h, w)
         """
         # optional: normalizes the input
-        z = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
+        z = (x - self.input_mean[None, :, None, None]) / \
+            self.input_std[None, :, None, None]
 
         # Encoder
-        x = self.down1(x)
-        x = self.down2(x)
-
+        d1 = self.down1(z)      # 32 channels
+        d2 = self.down2(d1)     # 64 channels
+        d3 = self.down3(d2)     # 128 channels
 
         # Decoder
-        x = self.up1(x)
-        x = self.up2(x)
+        u1 = self.up1(d3)
 
+        # Skip connection
+        u1 = u1 + d2
 
-        # Heads
-        logits = self.logits(x)
+        u2 = self.up2(u1)
 
-        depth = self.depth(x)
+        # Skip connection
+        u2 = u2 + d1
 
+        u3 = self.up3(u2)
 
-        # Required output:
-        # logits -> (B,3,H,W)
-        # depth  -> (B,H,W)
+        logits = self.logits(u3)
 
-        depth = depth.squeeze(1)
-
+        depth = self.depth(u3).squeeze(1)
 
         return logits, depth
-
-        return logits, raw_depth
 
     def predict(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """

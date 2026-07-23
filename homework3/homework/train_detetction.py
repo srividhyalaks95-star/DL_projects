@@ -58,9 +58,12 @@ def train(
     # -------------------------
     # Loss
     # -------------------------
+    weights = torch.tensor(
+        [0.2, 1.0, 1.0],
+        device=device
+    )
 
-    segmentation_loss = nn.CrossEntropyLoss()
-
+    segmentation_loss = nn.CrossEntropyLoss(weight=weights)
     depth_loss = nn.L1Loss()
 
 
@@ -125,7 +128,7 @@ def train(
             loss = (
                 loss_seg
                 +
-                0.5 * loss_depth
+                0.1 * loss_depth
             )
 
 
