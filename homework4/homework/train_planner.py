@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
-from homework.datasets.road_dataset import RoadDataset
+from homework.datasets.road_dataset import load_data  # Import the helper function
 from homework.models import MLPPlanner, TransformerPlanner, CNNPlanner
 
 def train(
@@ -20,9 +20,7 @@ def train(
     num_epoch: int,
     device: str = "cuda" if torch.cuda.is_available() else "cpu",
 ):
-    """
-    Train a planner model.
-    """
+    """Train a planner model."""
     
     # 1. Initialize model
     if model_name == "mlp_planner":
@@ -36,35 +34,30 @@ def train(
     
     model = model.to(device)
     
-    # 2. Load dataset from drive_data/train
-    train_dataset = RoadDataset(
-        data_dir="drive_data/train",  # Path to training data
+    # 2. Load datasets using the helper function
+    train_loader = load_data(
+        dataset_path="drive_data/train",
         transform_pipeline=transform_pipeline,
-    )
-    train_loader = DataLoader(
-        train_dataset,
+        return_dataloader=True,
+        num_workers=num_workers,
         batch_size=batch_size,
         shuffle=True,
-        num_workers=num_workers
     )
     
-    # 3. Load validation dataset (optional, for monitoring)
-    val_dataset = RoadDataset(
-        data_dir="drive_data/val",  # Path to validation data
+    val_loader = load_data(
+        dataset_path="drive_data/val",
         transform_pipeline=transform_pipeline,
-    )
-    val_loader = DataLoader(
-        val_dataset,
+        return_dataloader=True,
+        num_workers=num_workers,
         batch_size=batch_size,
         shuffle=False,
-        num_workers=num_workers
     )
     
-    # 4. Loss and optimizer
+    # 3. Loss and optimizer
     loss_fn = nn.MSELoss()
     optimizer = optim.Adam(model.parameters(), lr=lr)
     
-    # 5. Training loop
+    # 4. Training loop
     print(f"\n{'='*60}")
     print(f"Training {model_name}")
     print(f"LR: {lr}, Batch Size: {batch_size}, Epochs: {num_epoch}")
@@ -77,22 +70,17 @@ def train(
         model.train()
         
         for batch in train_loader:
-            # Get data
             if transform_pipeline == "state_only":
                 track_left = batch['track_left'].to(device)
                 track_right = batch['track_right'].to(device)
                 waypoints_gt = batch['waypoints'].to(device)
                 waypoints_pred = model(track_left, track_right)
-            
-            else:  # image_only or other
+            else:  # "default" or other (includes image)
                 image = batch['image'].to(device)
                 waypoints_gt = batch['waypoints'].to(device)
                 waypoints_pred = model(image)
             
-            # Compute loss
             loss = loss_fn(waypoints_pred, waypoints_gt)
-            
-            # Backward pass
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -127,11 +115,11 @@ def train(
         
         print(f"Epoch {epoch+1:3d}/{num_epoch} | Train Loss: {train_loss:.6f} | Val Loss: {val_loss:.6f}")
     
-    # 6. Save model
+    # 5. Save model
     import os
     os.makedirs("models", exist_ok=True)
     save_path = f"models/{model_name}_{transform_pipeline}_lr{lr}.th"
     torch.save(model.state_dict(), save_path)
-    print(f"\nModel saved to {save_path}")
+    print(f"\nModel saved to {save_path}\n")
     
     return model
