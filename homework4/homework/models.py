@@ -13,16 +13,24 @@ class MLPPlanner(nn.Module):
         self,
         n_track: int = 10,
         n_waypoints: int = 3,
+        hidden_dim: int = 128,
     ):
-        """
-        Args:
-            n_track (int): number of points in each side of the track
-            n_waypoints (int): number of waypoints to predict
-        """
-        super().__init__()
+      super().__init__()
 
-        self.n_track = n_track
-        self.n_waypoints = n_waypoints
+      self.n_track = n_track
+      self.n_waypoints = n_waypoints
+      
+      # Input size: left boundary (n_track, 2) + right boundary (n_track, 2)
+      # Total flattened: n_track * 2 * 2 = 40 (for default n_track=10)
+      input_size = n_track * 2 * 2
+      output_size = n_waypoints * 2
+      
+      # MLP layers
+      self.fc1 = nn.Linear(input_size, hidden_dim)
+      self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+      self.fc3 = nn.Linear(hidden_dim, output_size)
+      
+      self.relu = nn.ReLU()
 
     def forward(
         self,
@@ -43,8 +51,27 @@ class MLPPlanner(nn.Module):
         Returns:
             torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
         """
-        raise NotImplementedError
-
+        # Get batch size
+        batch_size = track_left.shape[0]
+        
+        # Flatten the track boundaries
+        # track_left: (B, n_track, 2) → (B, n_track * 2)
+        # track_right: (B, n_track, 2) → (B, n_track * 2)
+        track_left_flat = track_left.reshape(batch_size, -1)  # (B, 20)
+        track_right_flat = track_right.reshape(batch_size, -1)  # (B, 20)
+        
+        # Concatenate left and right: (B, 40)
+        x = torch.cat([track_left_flat, track_right_flat], dim=1)
+        
+        # Pass through MLP with ReLU activations
+        x = self.relu(self.fc1(x))
+        x = self.relu(self.fc2(x))
+        x = self.fc3(x)  # No activation on output (regression)
+        
+        # Reshape to (B, n_waypoints, 2)
+        waypoints = x.reshape(batch_size, self.n_waypoints, 2)
+        
+        return waypoints
 
 class TransformerPlanner(nn.Module):
     def __init__(
