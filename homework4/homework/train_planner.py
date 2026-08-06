@@ -10,6 +10,7 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from homework.datasets.road_dataset import load_data  # Import the helper function
 from homework.models import MLPPlanner, TransformerPlanner, CNNPlanner
+from homewor.models import save_model
 
 def train(
     model_name: str,
@@ -115,11 +116,4 @@ def train(
         
         print(f"Epoch {epoch+1:3d}/{num_epoch} | Train Loss: {train_loss:.6f} | Val Loss: {val_loss:.6f}")
     
-    # 5. Save model
-    import os
-    os.makedirs("models", exist_ok=True)
-    save_path = f"models/{model_name}_{transform_pipeline}_lr{lr}.th"
-    torch.save(model.state_dict(), save_path)
-    print(f"\nModel saved to {save_path}\n")
-    
-    return model
+    save_model(model)
