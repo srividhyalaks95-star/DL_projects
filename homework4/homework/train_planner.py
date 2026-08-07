@@ -25,7 +25,7 @@ def train(
     
     # 1. Initialize model
     if model_name == "mlp_planner":
-        model = MLPPlanner(n_track=10, n_waypoints=3, hidden_dim=256)
+        model = MLPPlanner(n_track=10, n_waypoints=3, hidden_dim=128)
     elif model_name == "transformer_planner":
         model = TransformerPlanner(n_track=10, n_waypoints=3)
     elif model_name == "cnn_planner":

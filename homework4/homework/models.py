@@ -23,20 +23,12 @@ class MLPPlanner(nn.Module):
         input_size = n_track * 2 * 2
         output_size = n_waypoints * 2
         
-        # Larger, deeper network with batch norm
+        # Simple 3-layer MLP
         self.fc1 = nn.Linear(input_size, hidden_dim)
-        self.bn1 = nn.BatchNorm1d(hidden_dim)
-        
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
-        self.bn2 = nn.BatchNorm1d(hidden_dim)
-        
-        self.fc3 = nn.Linear(hidden_dim, hidden_dim // 2)
-        self.bn3 = nn.BatchNorm1d(hidden_dim // 2)
-        
-        self.fc4 = nn.Linear(hidden_dim // 2, output_size)
+        self.fc3 = nn.Linear(hidden_dim, output_size)
         
         self.relu = nn.ReLU()
-        self.dropout = nn.Dropout(p=0.2)
 
     def forward(
         self,
@@ -46,22 +38,13 @@ class MLPPlanner(nn.Module):
     ) -> torch.Tensor:
         batch_size = track_left.shape[0]
         
-        # Flatten
         track_left_flat = track_left.reshape(batch_size, -1)
         track_right_flat = track_right.reshape(batch_size, -1)
         x = torch.cat([track_left_flat, track_right_flat], dim=1)
         
-        # Deeper network with batch norm and dropout
-        x = self.relu(self.bn1(self.fc1(x)))
-        x = self.dropout(x)
-        
-        x = self.relu(self.bn2(self.fc2(x)))
-        x = self.dropout(x)
-        
-        x = self.relu(self.bn3(self.fc3(x)))
-        x = self.dropout(x)
-        
-        x = self.fc4(x)  # No activation on output
+        x = self.relu(self.fc1(x))
+        x = self.relu(self.fc2(x))
+        x = self.fc3(x)
         
         waypoints = x.reshape(batch_size, self.n_waypoints, 2)
         
