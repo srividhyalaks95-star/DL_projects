@@ -11,6 +11,15 @@ from torch.utils.data import DataLoader
 from homework.datasets.road_dataset import load_data  # Import the helper function
 from homework.models import MLPPlanner, TransformerPlanner, CNNPlanner
 from homework.models import save_model
+from homework.metrics import PlannerMetric
+
+
+def masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask):
+    """MSE loss over only valid (masked) waypoints, matching grader's masking behavior."""
+    mask = waypoints_mask[..., None].float()
+    diff = (waypoints_pred - waypoints_gt) * mask
+    return (diff ** 2).sum() / mask.sum().clamp(min=1)
+
 
 def train(
     model_name: str,
@@ -54,15 +63,17 @@ def train(
         shuffle=False,
     )
     
-    # 3. Loss and optimizer
-    loss_fn = nn.MSELoss()
+    # 3. Optimizer (masked MSE loss defined above, used to match grader's metric masking)
     optimizer = optim.Adam(model.parameters(), lr=lr)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epoch)
     
     # 4. Training loop
     print(f"\n{'='*60}")
     print(f"Training {model_name}")
     print(f"LR: {lr}, Batch Size: {batch_size}, Epochs: {num_epoch}")
     print(f"{'='*60}\n")
+    
+    best_lateral_error = float("inf")
     
     for epoch in range(num_epoch):
         # Training phase
@@ -71,17 +82,17 @@ def train(
         model.train()
         
         for batch in train_loader:
+            waypoints_gt = batch['waypoints'].to(device)
+            waypoints_mask = batch['waypoints_mask'].to(device)
             if transform_pipeline == "state_only":
                 track_left = batch['track_left'].to(device)
                 track_right = batch['track_right'].to(device)
-                waypoints_gt = batch['waypoints'].to(device)
                 waypoints_pred = model(track_left, track_right)
             else:  # "default" or other (includes image)
                 image = batch['image'].to(device)
-                waypoints_gt = batch['waypoints'].to(device)
                 waypoints_pred = model(image)
             
-            loss = loss_fn(waypoints_pred, waypoints_gt)
+            loss = masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -90,33 +101,40 @@ def train(
             num_batches += 1
         
         train_loss = total_loss / num_batches
+        scheduler.step()
         
-        # Validation phase
+        # Validation phase - use PlannerMetric to match grader exactly
         model.eval()
-        val_loss = 0
-        val_batches = 0
+        metric_computer = PlannerMetric()
         
         with torch.no_grad():
             for batch in val_loader:
+                waypoints_gt = batch['waypoints'].to(device)
+                waypoints_mask = batch['waypoints_mask'].to(device)
                 if transform_pipeline == "state_only":
                     track_left = batch['track_left'].to(device)
                     track_right = batch['track_right'].to(device)
-                    waypoints_gt = batch['waypoints'].to(device)
                     waypoints_pred = model(track_left, track_right)
                 else:
                     image = batch['image'].to(device)
-                    waypoints_gt = batch['waypoints'].to(device)
                     waypoints_pred = model(image)
                 
-                loss = loss_fn(waypoints_pred, waypoints_gt)
-                val_loss += loss.item()
-                val_batches += 1
+                metric_computer.add(waypoints_pred, waypoints_gt, waypoints_mask)
         
-        val_loss = val_loss / val_batches
+        metrics = metric_computer.compute()
         
-        print(f"Epoch {epoch+1:3d}/{num_epoch} | Train Loss: {train_loss:.6f} | Val Loss: {val_loss:.6f}")
+        print(
+            f"Epoch {epoch+1:3d}/{num_epoch} | Train Loss: {train_loss:.6f} | "
+            f"Lon Error: {metrics['longitudinal_error']:.4f} | "
+            f"Lat Error: {metrics['lateral_error']:.4f}"
+        )
+        
+        # Save the best model based on lateral error (harder metric to hit)
+        if metrics["lateral_error"] < best_lateral_error:
+            best_lateral_error = metrics["lateral_error"]
+            save_model(model)
     
-    save_model(model)
+    print(f"\nBest lateral error: {best_lateral_error:.4f}")
 
 
 if __name__ == "__main__":
