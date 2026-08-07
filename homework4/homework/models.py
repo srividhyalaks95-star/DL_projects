@@ -13,24 +13,30 @@ class MLPPlanner(nn.Module):
         self,
         n_track: int = 10,
         n_waypoints: int = 3,
-        hidden_dim: int = 128,
+        hidden_dim: int = 256,
     ):
-      super().__init__()
+        super().__init__()
 
-      self.n_track = n_track
-      self.n_waypoints = n_waypoints
-      
-      # Input size: left boundary (n_track, 2) + right boundary (n_track, 2)
-      # Total flattened: n_track * 2 * 2 = 40 (for default n_track=10)
-      input_size = n_track * 2 * 2
-      output_size = n_waypoints * 2
-      
-      # MLP layers
-      self.fc1 = nn.Linear(input_size, hidden_dim)
-      self.fc2 = nn.Linear(hidden_dim, hidden_dim)
-      self.fc3 = nn.Linear(hidden_dim, output_size)
-      
-      self.relu = nn.ReLU()
+        self.n_track = n_track
+        self.n_waypoints = n_waypoints
+        
+        input_size = n_track * 2 * 2
+        output_size = n_waypoints * 2
+        
+        # Larger, deeper network with batch norm
+        self.fc1 = nn.Linear(input_size, hidden_dim)
+        self.bn1 = nn.BatchNorm1d(hidden_dim)
+        
+        self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+        self.bn2 = nn.BatchNorm1d(hidden_dim)
+        
+        self.fc3 = nn.Linear(hidden_dim, hidden_dim // 2)
+        self.bn3 = nn.BatchNorm1d(hidden_dim // 2)
+        
+        self.fc4 = nn.Linear(hidden_dim // 2, output_size)
+        
+        self.relu = nn.ReLU()
+        self.dropout = nn.Dropout(p=0.2)
 
     def forward(
         self,
@@ -38,37 +44,25 @@ class MLPPlanner(nn.Module):
         track_right: torch.Tensor,
         **kwargs,
     ) -> torch.Tensor:
-        """
-        Predicts waypoints from the left and right boundaries of the track.
-
-        During test time, your model will be called with
-        model(track_left=..., track_right=...), so keep the function signature as is.
-
-        Args:
-            track_left (torch.Tensor): shape (b, n_track, 2)
-            track_right (torch.Tensor): shape (b, n_track, 2)
-
-        Returns:
-            torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
-        """
-        # Get batch size
         batch_size = track_left.shape[0]
         
-        # Flatten the track boundaries
-        # track_left: (B, n_track, 2) → (B, n_track * 2)
-        # track_right: (B, n_track, 2) → (B, n_track * 2)
-        track_left_flat = track_left.reshape(batch_size, -1)  # (B, 20)
-        track_right_flat = track_right.reshape(batch_size, -1)  # (B, 20)
-        
-        # Concatenate left and right: (B, 40)
+        # Flatten
+        track_left_flat = track_left.reshape(batch_size, -1)
+        track_right_flat = track_right.reshape(batch_size, -1)
         x = torch.cat([track_left_flat, track_right_flat], dim=1)
         
-        # Pass through MLP with ReLU activations
-        x = self.relu(self.fc1(x))
-        x = self.relu(self.fc2(x))
-        x = self.fc3(x)  # No activation on output (regression)
+        # Deeper network with batch norm and dropout
+        x = self.relu(self.bn1(self.fc1(x)))
+        x = self.dropout(x)
         
-        # Reshape to (B, n_waypoints, 2)
+        x = self.relu(self.bn2(self.fc2(x)))
+        x = self.dropout(x)
+        
+        x = self.relu(self.bn3(self.fc3(x)))
+        x = self.dropout(x)
+        
+        x = self.fc4(x)  # No activation on output
+        
         waypoints = x.reshape(batch_size, self.n_waypoints, 2)
         
         return waypoints
