@@ -117,3 +117,36 @@ def train(
         print(f"Epoch {epoch+1:3d}/{num_epoch} | Train Loss: {train_loss:.6f} | Val Loss: {val_loss:.6f}")
     
     save_model(model)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--model_name",
+        type=str,
+        required=True,
+        choices=["mlp_planner", "transformer_planner", "cnn_planner"],
+    )
+    parser.add_argument(
+        "--transform_pipeline",
+        type=str,
+        default="state_only",
+        choices=["state_only", "default"],
+    )
+    parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--batch_size", type=int, default=64)
+    parser.add_argument("--num_epoch", type=int, default=50)
+
+    args = parser.parse_args()
+
+    train(
+        model_name=args.model_name,
+        transform_pipeline=args.transform_pipeline,
+        num_workers=args.num_workers,
+        lr=args.lr,
+        batch_size=args.batch_size,
+        num_epoch=args.num_epoch,
+    )

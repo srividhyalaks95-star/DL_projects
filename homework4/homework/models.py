@@ -61,8 +61,22 @@ class TransformerPlanner(nn.Module):
 
         self.n_track = n_track
         self.n_waypoints = n_waypoints
+        self.d_model = d_model
 
         self.query_embed = nn.Embedding(n_waypoints, d_model)
+
+        # encode each 2D boundary point into a d_model-dim feature
+        self.input_proj = nn.Linear(2, d_model)
+
+        decoder_layer = nn.TransformerDecoderLayer(
+            d_model=d_model,
+            nhead=4,
+            dim_feedforward=4 * d_model,
+            batch_first=True,
+        )
+        self.decoder = nn.TransformerDecoder(decoder_layer, num_layers=2)
+
+        self.output_proj = nn.Linear(d_model, 2)
 
     def forward(
         self,
@@ -83,7 +97,19 @@ class TransformerPlanner(nn.Module):
         Returns:
             torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
         """
-        raise NotImplementedError
+        batch_size = track_left.shape[0]
+
+        # "byte array": encoded boundary points, (b, 2*n_track, d_model)
+        boundary_points = torch.cat([track_left, track_right], dim=1)
+        memory = self.input_proj(boundary_points)
+
+        # "latent array": learned waypoint queries, (b, n_waypoints, d_model)
+        queries = self.query_embed.weight.unsqueeze(0).expand(batch_size, -1, -1)
+
+        decoded = self.decoder(tgt=queries, memory=memory)
+        waypoints = self.output_proj(decoded)
+
+        return waypoints
 
 
 class CNNPlanner(torch.nn.Module):
@@ -98,6 +124,22 @@ class CNNPlanner(torch.nn.Module):
         self.register_buffer("input_mean", torch.as_tensor(INPUT_MEAN), persistent=False)
         self.register_buffer("input_std", torch.as_tensor(INPUT_STD), persistent=False)
 
+        def conv_block(in_ch, out_ch, stride=2):
+            return nn.Sequential(
+                nn.Conv2d(in_ch, out_ch, kernel_size=3, stride=stride, padding=1),
+                nn.BatchNorm2d(out_ch),
+                nn.ReLU(inplace=True),
+            )
+
+        self.backbone = nn.Sequential(
+            conv_block(3, 32),    # (b, 32, 48, 64)
+            conv_block(32, 64),   # (b, 64, 24, 32)
+            conv_block(64, 128),  # (b, 128, 12, 16)
+            conv_block(128, 128), # (b, 128, 6, 8)
+        )
+        self.pool = nn.AdaptiveAvgPool2d(1)
+        self.head = nn.Linear(128, n_waypoints * 2)
+
     def forward(self, image: torch.Tensor, **kwargs) -> torch.Tensor:
         """
         Args:
@@ -109,7 +151,14 @@ class CNNPlanner(torch.nn.Module):
         x = image
         x = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
 
-        raise NotImplementedError
+        batch_size = x.shape[0]
+        x = self.backbone(x)
+        x = self.pool(x).flatten(1)
+        x = self.head(x)
+
+        waypoints = x.reshape(batch_size, self.n_waypoints, 2)
+
+        return waypoints
 
 
 MODEL_FACTORY = {
