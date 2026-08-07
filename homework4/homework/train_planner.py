@@ -34,7 +34,7 @@ def train(
     
     # 1. Initialize model
     if model_name == "mlp_planner":
-        model = MLPPlanner(n_track=10, n_waypoints=3, hidden_dim=128)
+        model = MLPPlanner(n_track=10, n_waypoints=3, hidden_dim=256)
     elif model_name == "transformer_planner":
         model = TransformerPlanner(n_track=10, n_waypoints=3)
     elif model_name == "cnn_planner":
@@ -64,7 +64,7 @@ def train(
     )
     
     # 3. Optimizer (masked MSE loss defined above, used to match grader's metric masking)
-    optimizer = optim.Adam(model.parameters(), lr=lr)
+    optimizer = optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
     scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epoch)
     
     # 4. Training loop

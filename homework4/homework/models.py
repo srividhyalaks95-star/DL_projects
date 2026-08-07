@@ -13,7 +13,7 @@ class MLPPlanner(nn.Module):
         self,
         n_track: int = 10,
         n_waypoints: int = 3,
-        hidden_dim: int = 128,
+        hidden_dim: int = 256,
     ):
         super().__init__()
 
@@ -23,12 +23,14 @@ class MLPPlanner(nn.Module):
         input_size = n_track * 2 * 2
         output_size = n_waypoints * 2
         
-        # Simple 3-layer MLP
+        # 4-layer MLP with dropout for regularization
         self.fc1 = nn.Linear(input_size, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
-        self.fc3 = nn.Linear(hidden_dim, output_size)
+        self.fc3 = nn.Linear(hidden_dim, hidden_dim)
+        self.fc4 = nn.Linear(hidden_dim, output_size)
         
         self.relu = nn.ReLU()
+        self.dropout = nn.Dropout(0.1)
 
     def forward(
         self,
@@ -43,8 +45,11 @@ class MLPPlanner(nn.Module):
         x = torch.cat([track_left_flat, track_right_flat], dim=1)
         
         x = self.relu(self.fc1(x))
+        x = self.dropout(x)
         x = self.relu(self.fc2(x))
-        x = self.fc3(x)
+        x = self.dropout(x)
+        x = self.relu(self.fc3(x))
+        x = self.fc4(x)
         
         waypoints = x.reshape(batch_size, self.n_waypoints, 2)
         
