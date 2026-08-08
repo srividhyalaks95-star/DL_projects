@@ -60,7 +60,7 @@ class TransformerPlanner(nn.Module):
         self,
         n_track: int = 10,
         n_waypoints: int = 3,
-        d_model: int = 64,
+        d_model: int = 128,
     ):
         super().__init__()
 
@@ -71,15 +71,24 @@ class TransformerPlanner(nn.Module):
         self.query_embed = nn.Embedding(n_waypoints, d_model)
 
         # encode each 2D boundary point into a d_model-dim feature
-        self.input_proj = nn.Linear(2, d_model)
+        self.input_proj = nn.Sequential(
+            nn.Linear(2, d_model),
+            nn.ReLU(inplace=True),
+            nn.Linear(d_model, d_model),
+        )
+
+        # distinguish left vs right boundary, and position along the boundary
+        self.side_embed = nn.Embedding(2, d_model)
+        self.pos_embed = nn.Embedding(n_track, d_model)
 
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
-            nhead=4,
+            nhead=8,
             dim_feedforward=4 * d_model,
+            dropout=0.1,
             batch_first=True,
         )
-        self.decoder = nn.TransformerDecoder(decoder_layer, num_layers=2)
+        self.decoder = nn.TransformerDecoder(decoder_layer, num_layers=4)
 
         self.output_proj = nn.Linear(d_model, 2)
 
@@ -103,10 +112,21 @@ class TransformerPlanner(nn.Module):
             torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
         """
         batch_size = track_left.shape[0]
+        device = track_left.device
 
         # "byte array": encoded boundary points, (b, 2*n_track, d_model)
         boundary_points = torch.cat([track_left, track_right], dim=1)
         memory = self.input_proj(boundary_points)
+
+        # add side (left=0/right=1) and positional (index along boundary) embeddings
+        side_ids = torch.cat(
+            [
+                torch.zeros(self.n_track, dtype=torch.long, device=device),
+                torch.ones(self.n_track, dtype=torch.long, device=device),
+            ]
+        )
+        pos_ids = torch.arange(self.n_track, device=device).repeat(2)
+        memory = memory + self.side_embed(side_ids)[None] + self.pos_embed(pos_ids)[None]
 
         # "latent array": learned waypoint queries, (b, n_waypoints, d_model)
         queries = self.query_embed.weight.unsqueeze(0).expand(batch_size, -1, -1)
