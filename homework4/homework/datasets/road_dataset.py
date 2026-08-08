@@ -49,8 +49,22 @@ class RoadDataset(Dataset):
             # track_left, track_right, waypoints, waypoints_mask
             xform = road_transforms.EgoTrackProcessor(self.track)
         elif transform_pipeline == "aug":
-            # add your custom augmentations here
-            pass
+            # image, track_left, track_right, waypoints, waypoints_mask
+            # + color jitter for robustness to lighting/rendering differences
+            # (no geometric augmentation since waypoints/track are in ego-frame
+            # coordinates that must stay aligned with the image)
+            xform = road_transforms.Compose(
+                [
+                    road_transforms.ImageLoader(self.episode_path),
+                    road_transforms.EgoTrackProcessor(self.track),
+                    road_transforms.ColorJitter(
+                        brightness=0.15,
+                        contrast=0.15,
+                        saturation=0.15,
+                        hue=0.02,
+                    ),
+                ]
+            )
 
         if xform is None:
             raise ValueError(f"Invalid transform {transform_pipeline} specified!")
