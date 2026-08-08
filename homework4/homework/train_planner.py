@@ -78,7 +78,15 @@ def train(
     
     # 3. Optimizer (masked MSE loss defined above, used to match grader's metric masking)
     optimizer = optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epoch)
+    warmup_epochs = max(1, num_epoch // 20)
+
+    def lr_lambda(epoch):
+        if epoch < warmup_epochs:
+            return (epoch + 1) / warmup_epochs
+        progress = (epoch - warmup_epochs) / max(1, num_epoch - warmup_epochs)
+        return 0.5 * (1 + torch.cos(torch.tensor(progress * 3.14159265)).item())
+
+    scheduler = optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
     
     # 4. Training loop
     print(f"\n{'='*60}")

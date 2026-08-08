@@ -80,6 +80,7 @@ class TransformerPlanner(nn.Module):
         # distinguish left vs right boundary, and position along the boundary
         self.side_embed = nn.Embedding(2, d_model)
         self.pos_embed = nn.Embedding(n_track, d_model)
+        self.input_norm = nn.LayerNorm(d_model)
 
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
@@ -127,6 +128,7 @@ class TransformerPlanner(nn.Module):
         )
         pos_ids = torch.arange(self.n_track, device=device).repeat(2)
         memory = memory + self.side_embed(side_ids)[None] + self.pos_embed(pos_ids)[None]
+        memory = self.input_norm(memory)
 
         # "latent array": learned waypoint queries, (b, n_waypoints, d_model)
         queries = self.query_embed.weight.unsqueeze(0).expand(batch_size, -1, -1)
