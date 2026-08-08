@@ -159,6 +159,23 @@ class RandomHorizontalFlip(tv_transforms.RandomHorizontalFlip):
         return sample
 
 
+class ColorJitter(tv_transforms.ColorJitter):
+    """
+    Applies color jitter to the "image" key only, leaving geometric
+    labels (track_left, track_right, waypoints) untouched. Expects
+    sample["image"] to be a float32 numpy array of shape (3, H, W) in [0, 1].
+    """
+
+    def __call__(self, sample: dict):
+        import torch as _torch
+
+        image = _torch.from_numpy(sample["image"])
+        image = super(ColorJitter, self).forward(image)
+        sample["image"] = image.numpy().astype(np.float32)
+
+        return sample
+
+
 class TrackProcessor:
     """
     Provides segmentation labels for left and right track
