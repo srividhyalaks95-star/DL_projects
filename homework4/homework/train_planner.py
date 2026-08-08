@@ -14,11 +14,23 @@ from homework.models import save_model
 from homework.metrics import PlannerMetric
 
 
-def masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask):
-    """MSE loss over only valid (masked) waypoints, matching grader's masking behavior."""
+def masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask, lateral_weight=1.0):
+    """MSE loss over only valid (masked) waypoints, matching grader's masking behavior.
+
+    lateral_weight > 1.0 up-weights the lateral (left/right) coordinate error relative
+    to the longitudinal (forward) coordinate, useful when lateral error is the harder
+    metric to hit.
+    """
     mask = waypoints_mask[..., None].float()
     diff = (waypoints_pred - waypoints_gt) * mask
-    return (diff ** 2).sum() / mask.sum().clamp(min=1)
+    sq_diff = diff ** 2
+
+    if lateral_weight != 1.0:
+        weights = torch.ones_like(sq_diff)
+        weights[..., 1] = lateral_weight
+        sq_diff = sq_diff * weights
+
+    return sq_diff.sum() / mask.sum().clamp(min=1)
 
 
 def train(
@@ -28,6 +40,7 @@ def train(
     lr: float,
     batch_size: int,
     num_epoch: int,
+    lateral_weight: float = 1.0,
     device: str = "cuda" if torch.cuda.is_available() else "cpu",
 ):
     """Train a planner model."""
@@ -92,7 +105,7 @@ def train(
                 image = batch['image'].to(device)
                 waypoints_pred = model(image)
             
-            loss = masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask)
+            loss = masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask, lateral_weight=lateral_weight)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -157,6 +170,7 @@ if __name__ == "__main__":
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--batch_size", type=int, default=64)
     parser.add_argument("--num_epoch", type=int, default=50)
+    parser.add_argument("--lateral_weight", type=float, default=1.0)
 
     args = parser.parse_args()
 
@@ -167,4 +181,5 @@ if __name__ == "__main__":
         lr=args.lr,
         batch_size=args.batch_size,
         num_epoch=args.num_epoch,
+        lateral_weight=args.lateral_weight,
     )
