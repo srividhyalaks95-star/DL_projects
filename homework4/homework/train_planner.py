@@ -4,6 +4,9 @@ Usage:
 """
 
 print("Time to train")
+import random
+
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -12,6 +15,13 @@ from homework.datasets.road_dataset import load_data  # Import the helper functi
 from homework.models import MLPPlanner, TransformerPlanner, CNNPlanner
 from homework.models import save_model
 from homework.metrics import PlannerMetric
+
+
+def set_seed(seed: int = 0):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
 
 
 def masked_mse_loss(waypoints_pred, waypoints_gt, waypoints_mask, lateral_weight=1.0):
@@ -44,6 +54,8 @@ def train(
     device: str = "cuda" if torch.cuda.is_available() else "cpu",
 ):
     """Train a planner model."""
+    
+    set_seed(0)
     
     # 1. Initialize model
     if model_name == "mlp_planner":
@@ -165,7 +177,7 @@ if __name__ == "__main__":
         "--transform_pipeline",
         type=str,
         default="state_only",
-        choices=["state_only", "default"],
+        choices=["state_only", "default", "aug"],
     )
     parser.add_argument("--num_workers", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-3)
